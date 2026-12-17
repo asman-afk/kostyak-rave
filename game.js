@@ -22,6 +22,39 @@ const stages={
  desert:{label:'СОЛЯНЫЕ ДЮНЫ',name:'РЖАВЫЙ КОЛЛЕКТОР',time:49,hp:164,spawn:.84,pattern:2,col:'#492c27',floor:'#2c1723'},
  final:{label:'КЛУБ 206',name:'АДМИНИСТРАТОР ВСЕЛЕННОЙ',time:56,hp:208,spawn:.80,pattern:3,col:'#432056',floor:'#220f30'}
 };
+const AB=window.KostyakSeason;
+let seasonTag='', abHud=[], abAction='', abToast=null;
+const abStage={label:'РАЗЛОМ',name:'СТРАЖ РАЗЛОМА',time:24,hp:150,spawn:.96,pattern:1,col:'#36204a',floor:'#200f2e'};
+function startSeason(tag,config={}){
+ if(!tag||typeof tag!=='string')return;
+ AB.close();
+ stages.absolute={...abStage,...AB.list().find(e=>e.tag===tag)?.config,...config};
+ start('absolute',tag);canvas.focus({preventScroll:true})
+}
+const abApi={
+ get tag(){return seasonTag},get all(){return seasonTag==='reality'},get state(){return state},
+ get p(){return p},get boss(){return boss},set boss(v){boss=v},
+ get foes(){return foes},set foes(v){foes=v},get shots(){return shots},set shots(v){shots=v},
+ get stars(){return stars},set stars(v){stars=v},get fx(){return fx},set fx(v){fx=v},
+ get world(){return world},get profile(){return profile},get W(){return W},get H(){return H},get X(){return X},get Y(){return Y},c,
+ get car(){return car},get fracture(){return fracture},get club(){return club},get sing(){return sing},
+ get district(){return district},get level(){return level},set level(v){level=v},get age(){return age},set age(v){age=v},get now(){return t},get t(){return t},
+ get score(){return score},set score(v){score=v},get kills(){return kills},set kills(v){kills=v},get keys(){return keys},
+ get stick(){return stick},get online(){return !!window.KostyakOnline?.isConnected()},get reduceMotion(){return reduceMotion},get sound(){return sound},get next(){return next},set next(v){next=v},
+ get spawnDelay(){return spawn},set spawnDelay(v){spawn=v},get slow(){return slow},set slow(v){slow=v},
+ get cool(){return cool},set cool(v){cool=v},get recharge(){return recharge},set recharge(v){recharge=v},get dance(){return dance},set dance(v){dance=v},
+ get fire(){return fire},set fire(v){fire=v},
+ guestEnter(){AB.close();state='online-guest';resetInput();canvas.focus({preventScroll:true})},guestLeave(){state='menu';resetInput()}, get bossName(){return boss?.seasonName||stages[district].name},set bossName(v){if(boss)boss.seasonName=v},
+ start:startSeason,finish:end,worldEnter(){AB.close();enterWorld()},data:AB.data,save(){const base=KP.save(profile);const season=AB.save();return base&&season},
+ open:AB.open, close:AB.close,
+ pauseDialog(){const before=state;state='service';resetInput();return before},
+ resumeDialog(before){if(before&&state==='service'){state=before;resetInput();canvas.focus({preventScroll:true})}},
+ hud(str){if(abHud.length<3&&str&&!abHud.includes(str))abHud.push(String(str).slice(0,75))},
+ actionLabel(str){abAction=String(str||'').slice(0,27)},
+ toast(str){abToast={text:String(str).slice(0,94),until:t+3.6}},
+ hurt,damage,burst,tone,hero,ring,dot,box,label,btn,sprite,party,turbo,dash,bassShot,draw95,spawn:enemy
+};
+AB.boot(abApi);
 let district='classic',kills=0,result=null,runSettled=false, world=null, interactable=null;
 function resetInput(){keys={};stick=null}
 function enterWorld(){
@@ -32,7 +65,7 @@ function enterWorld(){
      profile.found=world.found.includes(id)?world.found.slice():[...world.found,id];
      profile.coins+=12;KP.save(profile);tone(740,.18,.045,1350,'triangle')
    };
-   world.drawHero=(ctx,x,y)=>hero(x,y+6,.13);
+   world.drawHero=(ctx,x,y)=>hero(x,y+6,.13);AB.run("worldCreate");
  }
  state='world';interactable=KW.nearest(world);resetInput();
  if(sound&&(mode==='default'||mode==='main'))playMain()
@@ -43,7 +76,7 @@ function stepWorld(dt){
  if(stick){dx=stick.dx;dy=stick.dy}
  const m=Math.hypot(dx,dy);
  KW.update(world,dt,m>0?dx/m:0,m>0?dy/m:0,W,H);
- interactable=KW.nearest(world)
+ interactable=KW.nearest(world);AB.run("worldStep",dt)
 }
 function showService(kind){
  const previous=state;state='service';resetInput();
@@ -55,13 +88,13 @@ function showService(kind){
 }
 function interact(){
  if(state!=='world')return;
- const o=KW.nearest(world);if(!o)return;
+ const o=KW.nearest(world);if(AB.some("worldInteract",o)||!o)return;
  if(o.id==='final'&&!['yard','metro','desert'].every(id=>profile.cleared.includes(id)))return;
  if(o.kind==='stage')start(o.id);
  else if(['wardrobe','casino','rhythm'].includes(o.id))showService(o.id);
 }
 function drawWorld(){
- KW.draw(world,c,W,H,profile);
+ KW.draw(world,c,W,H,profile);AB.run('worldDraw');btn(X,74,Math.min(170,W-130),36,'РАЗЛОМЫ',AB.open,true,12);
  btn(34,74,53,47,'↩',()=>{state='menu';resetInput()},false,18);
  btn(W-27,76,42,44,sound?'♫':'×',()=>{
     sound=!sound;if(audio)audio.muted=!sound;
@@ -166,7 +199,7 @@ function turbo(){
  if(n>bestLane){bestLane=n;angle=a}
  }
  let d=Math.hypot(W,H)
- car={drift:dance>0,x:p.x,y:p.y,a:angle,s:-d,d,hit:new Set(),time:0};
+ car={drift:dance>0||p.dash>0,x:p.x,y:p.y,a:angle,s:-d,d,hit:new Set(),time:0};
  car.target=car.drift&&boss?.hp>0&&!sing.used?boss:null;KE.action('turbo')
  cool=9.5;tone(55,.75,.12,500,'sawtooth');tone(110,.8,.045,920)
 }
@@ -176,7 +209,7 @@ function race(dt){
  let q=car;q.time+=dt
  if(q.time<.28)return
  if(q.drift){
- let a=(q.time-.28)*6.8
+ let a=KS.angle(q.time-.28)
  const b=q.target===boss&&boss?.hp>0?boss:null, radius=b?86:102;
  q.orbitAngle=a;q.x=(b?b.x:X)+cos(a)*radius;q.y=(b?b.y:Y)+sin(a)*radius;q.s=0;q.a=a+pi/2
  for(let e of foes)if(!q.hit.has(e)&&Math.hypot(e.x-q.x,e.y-q.y)<58+e.r){q.hit.add(e);hurt(e,25);burst(e.x,e.y,gold,15);shake=4}
@@ -253,29 +286,32 @@ sky();let k=Math.min(.61,W/540),y=H*.51+14+sin(t*4)*4
 c.save();c.translate(X,y);c.scale(k,k)
 for(let a of [-1,1]){c.save();c.translate(a<0?-195:150,a<0?-190:-155);c.rotate(a*.64);for(let j=0;j<12;j++){let w=rand(16)+4;box(-w,-j*6,w*2,8,j>6?'#ff551c':'#ffbb22');box(-w/2,-j*5,w,6,white)}c.restore()}
 c.restore();hero(X,y,k);logo()
-label('✦  РАЗРЫВ РЕАЛЬНОСТИ  ✦',X,54+Math.min(9,(W-40)/47)*8+25,13,white)
+label('✦ АБСОЛЮТНОЕ БЕЗУМИЕ ✦',X,54+Math.min(9,(W-40)/47)*8+25,13,white)
 let mobile=W<490
 vinyl(X-(mobile?112:176),H*.63, (mobile?32:48)+sin(t*5)*3)
 if(!mobile||H>=680)label('Q • РЕЙВ',X-(mobile?112:176),H*.63+(mobile?42:60),12,'cyan')
 draw95(X+(mobile?110:174),H*.655+sin(t*8)*1.5,pi*.66,mobile?.103:.16)
-btn(X,H*.74,Math.min(W-24,258),57,'▶  ГОРОД МЁРТВЫХ',enterWorld,true,18)
-btn(X-Math.min(70,W*.24),H*.87,Math.min(128,W*.44),47,'КЛАССИКА',()=>start('classic'),false,12)
-btn(X+Math.min(70,W*.24),H*.87,Math.min(128,W*.44),47,'СКИНЫ',()=>showService('wardrobe'),false,12)
-label('УР. '+KP.xpLevel(profile)+'  •  РЕКОРД '+best,X,H*.81,11,gold)
+btn(X,H-142,Math.min(W-24,258),43,'▶  ГОРОД МЁРТВЫХ',enterWorld,true,18)
+btn(X-Math.min(70,W*.24),H-53,Math.min(128,W*.44),37,'КЛАССИКА',()=>start('classic'),false,12)
+btn(X+Math.min(70,W*.24),H-53,Math.min(128,W*.44),37,'СКИНЫ',()=>showService('wardrobe'),false,12)
+btn(X,H-96,Math.min(W-24,228),35,'✦  РАЗЛОМЫ  ✦',AB.open,true,13)
 label('ontouchstart' in window?'Веди пальцем • №95 — таран':W<480?'WASD • ПРОБЕЛ • E — ТАРАН':'WASD / СТРЕЛКИ   •   ПРОБЕЛ — РЫВОК   •   E — ТАРАН №95   •   Q — РЕЙВ',X,H-18,12,'#c7acdf')
 }
-function start(id='classic'){
+function start(id='classic',tag=''){
+ seasonTag=tag;abAction='';abHud=[];abToast=null;
  if(!stages[id])id='classic';district=id;kills=0;runSettled=false;result=null;resetInput();
  if(mode==='default'||mode==='main'){if(deck.hidden===false)showDeck(false);playMain()}
 dance=recharge=drop=0;car=null;cool=0
 p={x:X,y:Y,hp:5,inv:0,dash:0,cd:0,dx:1,dy:0,n:1,rate:.22,power:1,orbit:0};
  fracture=KF.create();sing=KS.create();admin=KAD.create();club.reset();lastManualBeat=-Infinity;KE.start(p,W,H)
-foes=[];shots=[];fx=[];stars=[];age=spawn=fire=score=shake=slow=combo=0;lastKill=-5;level=1;next=Math.floor(stages[district].time/4);boss=null;state='play';stick=null;tone(80,.35,.12,600)
+foes=[];shots=[];fx=[];stars=[];age=spawn=fire=score=shake=slow=combo=0;lastKill=-5;level=1;next=Math.floor(stages[district].time/4);boss=null;state='play';stick=null;AB.run('start');tone(80,.35,.12,600)
 }
 function end(win){
  if(runSettled)return;runSettled=true;state=win?'won':'dead';resetInput();KE.finish(win);
  best=Math.max(score,best);profile.best=best;try{localStorage.kostya=best}catch{}
  result=KP.settle(profile,district,{won:win,kills});
+ if(seasonTag&&win){profile.wins++;profile.coins+=24;profile.xp+=30;result.coins+=24;result.xp+=30;const core=AB.data('core');core.cleared??=[];if(!core.cleared.includes(seasonTag))core.cleared.push(seasonTag);abApi.save()}
+ AB.run('end',win);
  tone(win?220:240,.8,.1,win?1760:32,'sawtooth')
 }
 function burst(x,y,col,n=10){for(let i=0;i<n;i++){let a=rand(6.28),v=rand(130);fx.push({x,y,vx:v*cos(a),vy:v*sin(a),col,life:rand(.35)+.12})}}
@@ -289,19 +325,19 @@ function enemy(big=false){
 let a=rand(6.28),d=Math.min((X+20)/Math.abs(cos(a)),(Y+20)/Math.abs(sin(a))),id=big?'tooth':age>8&&R()<.32?'eye':'skull'
 const st=stages[district];const hp=big?st.hp:id==='eye'?3:1+Math.floor(Math.min(age,60)/25);
  let e={id,x:big?X:X+d*cos(a),y:big?-32:Y+d*sin(a),r:big?34:11,hp,maxHp:hp,flash:0,speed:big?42+st.pattern*5:id==='eye'?40:48+Math.min(age,65)*.85+rand(22),cd:big?1.5:2+rand(2),a}
-foes.push(e);if(big)boss=e
+foes.push(e);if(big)boss=e;AB.run('enemy',e,big);return e
 }
 function hurt(e,d){
 if(runSettled||e.hp<=0)return
 // Let the three-lap finisher complete its full 95-car entrance.
  const orbitShield=e===boss&&(car?.target===boss||(sing.fx?.target===boss&&sing.fx.age<1.34));
  const floor=Math.max(orbitShield?1:0,e===boss&&district==='final'&&!admin.stolen?Math.ceil(e.maxHp*.35):0);
- e.hp=Math.max(floor,e.hp-d);e.flash=.09
+ d=AB.damage(e,d);if(d<=0)return; e.hp=Math.max(floor,e.hp-d);e.flash=.09
 if(e.hp>0)return
 burst(e.x,e.y,e===boss?gold:pink,14);combo=age-lastKill<1.4?Math.min(9,combo+1):1;lastKill=age;score+=10*combo
 tone(135+combo*25,.07,.025,68)
-if(e===boss){score+=5000;end(true)}
- else {kills++;if(R()<.075)stars.push({x:e.x,y:e.y,life:9})}
+if(e===boss){AB.run('kill',e);score+=5000;end(true)}
+ else {kills++;AB.run('kill',e);if(R()<.075)stars.push({x:e.x,y:e.y,life:9})}
 }
 function bassShot(){
  if(state!=='play'||!club.active||club.mult!==10)return;
@@ -330,6 +366,7 @@ let move=dt*(p.dash>0?680:mag?162:0)
 p.x=Math.max(17,Math.min(W-17,p.x+p.dx*move));p.y=Math.max(56,Math.min(H-22,p.y+p.dy*move))
 if(district==='final'&&boss)KAD.step(admin,{dt,p,boss,W,H,damage});
 if(runSettled)return;
+AB.run('step',dt);if(runSettled)return;
 KE.tick(dt,p,W,H,shots);
 if(p.dash>0&&!reduceMotion)burst(p.x,p.y,gold,3)
 groove(dt);let near=Infinity,target,idx=0
@@ -342,6 +379,7 @@ if(dance>0||(club.active&&e!==boss)){
  e.x+=(X+r*cos(b)-e.x)*dt*5;e.y+=(Y+r*sin(b)-e.y)*dt*5
  continue
 }
+if(!AB.some('foeStep',e,step)){
 if(e.id=='eye'&&d<150)a+=1.55
 e.x+=cos(a)*e.speed*step;e.y+=sin(a)*e.speed*step
 if(e.id!='skull'&&(e.cd-=step)<0){
@@ -351,7 +389,7 @@ const k=e===boss?st.pattern:0, enraged=k===3&&e.hp<=e.maxHp/2, aim=Math.atan2(p.
  for(let j=0;j<n;j++){
  const angle=k===1?aim+(j-2)*.18:k===2?age*.84+j*2*pi/n:aim+j*2*pi/n+(k===3?age*.42:0);
  shots.push({x:e.x,y:e.y,vx:cos(angle)*speed,vy:sin(angle)*speed,bad:true,life:7})
- }}
+ }}}
 if(d<e.r+10){
 if(p.dash>0&&!e.ram){hurt(e,10);e.ram=true}
 else if(p.inv<=0){damage();if(e!==boss)hurt(e,99)}
@@ -362,13 +400,14 @@ const carFrame=car;race(dt);if(runSettled)return;KS.step(sing,{dt,car:carFrame,b
 if(target&&fire<=0){
 fire=p.rate;let a=Math.atan2(target.y-p.y,target.x-p.x);KE.fire(a);
  if(club.mult===10){tone(550,.08,.025,880,'triangle');if(!reduceMotion)burst(p.x,p.y,'#f2ff85',4)}
-for(let j=0;j<p.n;j++){let b=a+(j?Math.ceil(j/2)*(j%2?1:-1)*.19:0);shots.push({x:p.x,y:p.y,vx:cos(b)*425,vy:sin(b)*425,life:2,mult:club.mult})}
+for(let j=0;j<p.n;j++){let b=a+(j?Math.ceil(j/2)*(j%2?1:-1)*.19:0);const shot={x:p.x,y:p.y,vx:cos(b)*425,vy:sin(b)*425,life:2,mult:club.mult};AB.run('fire',shot);shots.push(shot)}
 tone(160,.056,.04,36,'sawtooth')
 }
 for(let s of shots){
+AB.run('shotStep',s,dt);if(s.life<=0)continue;
 let step=dt*(s.bad&&slow>0?.42:1);s.x+=step*s.vx;s.y+=step*s.vy;s.life-=step
 if(s.bad){if(Math.hypot(s.x-p.x,s.y-p.y)<14){damage();s.life=0}}
-else for(let e of foes)if(e.hp>0&&Math.hypot(s.x-e.x,s.y-e.y)<e.r+5){hurt(e,s.echo?(e===boss?.28:.55):s.note&&e===boss?1:p.power*(s.mult||1));s.life=0;break}
+else for(let e of foes)if(e.hp>0&&Math.hypot(s.x-e.x,s.y-e.y)<e.r+5){hurt(e,s.echo?(e===boss?.28:.55):s.note&&e===boss?1:(s.power??p.power)*(s.mult||1));s.life=0;break}
 }
 for(let i=0;i<p.orbit;i++){let a=t*4+i*2*pi/p.orbit;for(let e of foes)if(e.flash<=0&&Math.hypot(p.x+cos(a)*53-e.x,p.y+sin(a)*53-e.y)<e.r+9)hurt(e,2)}
 if(runSettled)return;
@@ -385,13 +424,13 @@ box(-10,-10,W+20,H+20,slow>0?'#0c2744':st.floor)
 for(let i=0;i<W;i+=42)for(let j=0;j<H;j+=42){box(i,j,40,40,(i+j)%84?st.col:st.floor);box(i+5,j+hash(i+j)*35,10,2,'#341a45')}
 for(let r of [106,111,154])ring(X,Y,r,'#502049')
 for(let i=0;i<5;i++){let a=i*2*pi/5+t*.13;c.save();c.translate(X,Y);c.rotate(a);box(-146,-48,293,3,'#502049');c.restore()}
-if(dance>0&&!reduceMotion)dancefloor();club.draw(c,W,H,reduceMotion);for(let s of stars)sprite('milk',s.x,s.y+sin(t*6)*3,3,['',ink,white,'#3defff','#3776cc'])
-for(let e of foes){let big=e===boss;sprite(e.id,e.x,e.y+(club.active&&!reduceMotion?club.bob*5:sin(t*5+e.a)*2),big?7:2,['',ink,e.flash>0?'#fff':big?white:e.id=='eye'?purple:'#ff705c',pink,gold])}
+AB.run('arenaBack');if(dance>0&&!reduceMotion)dancefloor();club.draw(c,W,H,reduceMotion);for(let s of stars)sprite('milk',s.x,s.y+sin(t*6)*3,3,['',ink,white,'#3defff','#3776cc'])
+for(let e of foes){if(AB.some('foeDraw',e))continue;let big=e===boss;sprite(e.id,e.x,e.y+(club.active&&!reduceMotion?club.bob*5:sin(t*5+e.a)*2),big?7:2,['',ink,e.flash>0?'#fff':big?white:e.id=='eye'?purple:'#ff705c',pink,gold])}
 for(let s of shots){if(s.note){label("♪",s.x,s.y,16,"cyan");continue}dot(s.x,s.y,s.bad?6:4,s.bad?pink:s.echo?'#83f6ed':s.mult===10?'#fff16a':'#fa7922');dot(s.x,s.y,2,white)}
 for(let f of fx)box(f.x,f.y,3,3,f.col)
 raceFX();KS.draw(sing,c,{draw95,t,reduceMotion});KE.draw(c);
 if(p.inv>0)ring(p.x,p.y,25,gold);
-KF.draw(fracture,c,{p,hp:p.hp,t,hero,tint:KP.color(profile),reduceMotion});
+if(AB.some('hero'))KF.allies?.(fracture,c,reduceMotion);else KF.draw(fracture,c,{p,hp:p.hp,t,hero,tint:KP.color(profile),reduceMotion});
 for(let i=0;i<p.orbit;i++){let a=t*4+i*2*pi/p.orbit;sprite('milk',p.x+cos(a)*53,p.y+sin(a)*53,2)}
 c.restore()
 box(0,0,W,39,ink)
@@ -399,11 +438,11 @@ for(let i=0;i<5;i++)sprite('heart',17+i*18,20,2,['','#5b244a',i<p.hp?pink:'#3013
 label(Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,0),X-12,20,13)
 if(!admin.hide)label(String(score).padStart(6,'0'),W-84,20,11,gold,'right')
 box(0,38,W*Math.min(age/st.time,1),3,purple)
-if(boss){box(X-114,48,228,18,ink);box(X-112,50,224*Math.max(0,boss.hp)/boss.maxHp,14,'#b12551');label(st.name+(district==='final'&&boss.hp<=boss.maxHp/2?' • ФАЗА 2':''),X,58,11)}
-else if(age%Math.floor(st.time/4)<2.6)label(st.label+'  •  ВОЛНА '+level,X,80,12,gold)
+if(boss){box(X-114,48,228,18,ink);box(X-112,50,224*Math.max(0,boss.hp)/boss.maxHp,14,'#b12551');label((boss.seasonName||st.name)+(district==='final'&&boss.hp<=boss.maxHp/2?' • ФАЗА 2':''),X,58,11)}
+else if(!abHud.length&&age%Math.floor(st.time/4)<2.6)label(st.label+'  •  ВОЛНА '+level,X,80,12,gold)
 if(combo>1&&age-lastKill<1.4)label('×'+combo,33,64,22,gold)
 if(club.active){label(club.mult===10?'РАЗРЫВ РЕАЛЬНОСТИ • ×10':'В БИТ • РАЗРЫВ РЕАЛЬНОСТИ',X,115,Math.min(14,W/23),'#f2ff85');
- if(state==='play')btn(X,H-102,132,51,club.mult===10?'B • БАСС ×10':'B • ПОЙМАЙ БИТ',bassShot,club.mult===10,11)
+ if(state==='play')btn(abAction?Math.min(76,X):X,H-102,abAction?114:132,51,club.mult===10?'B • БАСС ×10':'B • ПОЙМАЙ БИТ',bassShot,club.mult===10,11)
 }
 else if(dance>0)label('ДИСКОТЕКА • '+dance.toFixed(1),X,101,16,'cyan')
 btn(X,H-35,96,39,admin.lock==='Q'?'Q УКРАДЕНА':recharge>0?'Q • '+recharge.toFixed(1):'Q • РЕЙВ',party,recharge<=0&&admin.lock!=='Q',13)
@@ -412,7 +451,12 @@ if(stick){ring(stick.x,stick.y,32,white);dot(stick.x+stick.dx,stick.y+stick.dy,1
 btn(56,H-35,88,39,admin.lock==='E'?'E УКРАДЕНА':cool>0?'95 • '+cool.toFixed(1):'E • №95',turbo,cool<=0&&admin.lock!=='E',14)
 btn(W-55,H-35,86,39,admin.lock==='DASH'?'⚡ ЗАМОК':p.cd>0?p.cd.toFixed(1):'⚡ РЫВОК',dash,p.cd<=0&&admin.lock!=='DASH',13)
 if(state=='play')btn(W-60,20,28,28,'II',pause);
-if(district==='final')KAD.draw(admin,c,{W,H,t,reduceMotion,chorus:club.active})
+if(district==='final')KAD.draw(admin,c,{W,H,t,reduceMotion,chorus:club.active});
+AB.run('arenaFront');
+if(abAction&&state==='play')btn(W-73,H-97,Math.min(137,W*.38),42,abAction,abUse,true,W<380?10:12);
+if(state==='play')abHud.forEach((txt,i)=>label(txt,X,80+i*15,Math.min(12,(W-12)/(txt.length*.62)),i?'#b6edff':'#faf5b3'));
+if(state==='play'&&abToast?.until>t)label(abToast.text,X,H*.30,Math.min(13,W/43),'#fff6b1');
+
 }
 const ups=[['ДРОБОВИК','Ещё две пули за выстрел'],['КОСТНЫЙ ТЕХНО','Скорострельность +60%'],['МЛЕЧНЫЙ ПУТЬ','Два пакета молока на орбите'],['КРЕПКИЕ КОСТИ','Все сердца + усиление пуль'],['БОЛЬШОЙ ХРУСТ','Урон каждой пули +2'],['ШВЕДСКИЙ СТОЛ','Урон +1 и пакет на орбите']]
 function pick(i){if(state!='choose')return;[()=>p.n+=2,()=>p.rate/=1.6,()=>p.orbit+=2,()=>{p.hp=5;p.power++},()=>p.power+=2,()=>{p.power++;p.orbit++}][choices[i]]();level++;state='play';tone(330,.18,.07,880)}
@@ -427,22 +471,27 @@ label('ВЫБЕРИ МУТАЦИЮ',X,Y-138,25,gold)
 choices.forEach((k,i)=>{let y=Y-64+i*76;btn(X,y,290,63,'',()=>pick(i));label((i+1)+'  '+ups[k][0],X,y-10,16,gold);label(ups[k][1],X,y+12,12)})
 }else{
 let paused=state=='pause'
-label(paused?'ПАУЗА':state=='won'?'РАЙОН ЗАЧИЩЕН!':'РАССЫПАЛСЯ',X,Y-90,Math.min(28,W/11),gold);
+label(paused?'ПАУЗА':state=='won'?(seasonTag==='reality'?'РЕАЛЬНОСТЬ СПАСЕНА!':'РАЙОН ЗАЧИЩЕН!'):'РАССЫПАЛСЯ',X,Y-90,Math.min(28,W/11),gold);
  if(!paused&&state==='dead')label('КЛАДБИЩЕ • '+KE.count()+'/20 ЭХО',X,Y-63,11,'#83f6ed');
  if(!paused&&result)label('+'+(result.xp||0)+' XP  •  +'+(result.coins||0)+' КОСТЕЙ  •  +'+(result.tickets||0)+' БИЛ.',X,Y-15,11,pink)
 label('ОЧКИ '+score+'  •  '+Math.floor(age)+' СЕК',X,Y-41,15)
 btn(X,Y+27,212,53,paused?'ПРОДОЛЖИТЬ':district==='classic'?'ЕЩЁ РАЗ':'В ГОРОД',paused?pause:district==='classic'?()=>start('classic'):enterWorld,true,18)
-btn(X,Y+92,167,44,paused&&district!=='classic'?'В ГОРОД':'В МЕНЮ',()=>{
+btn(seasonTag?X-75:X,Y+91,seasonTag?132:167,41,paused&&district!=='classic'?'В ГОРОД':'В МЕНЮ',()=>{
  if(paused&&district!=='classic')enterWorld();
  else{state='menu';resetInput()}
-})
+});
+if(seasonTag)btn(X+75,Y+91,132,41,'РАЗЛОМЫ',AB.open,false,13);
+if(abToast?.until>t)label(abToast.text,X,Y+136,Math.min(12,W/42),'#fff6b1');
 }}
+function abUse(){if(state==='play')AB.some('action')}
 function unlock(){try{ac??=new AudioContext();if(ac.state=='suspended')ac.resume()}catch{}}
-const nav=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','KeyF','KeyQ','KeyE','KeyB','Escape','KeyP']);
+const nav=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','KeyF','KeyQ','KeyE','KeyB','KeyX','KeyM','Escape','Digit1','Digit2','Digit3','KeyP']);
 window.onkeydown=e=>{
  if(state==='service'||e.target.closest?.('button,input,a,textarea,select'))return;
  if(nav.has(e.code))e.preventDefault();
+ if(e.code==='KeyM'&&(state==='menu'||state==='world'||state==='pause')){AB.open();return}
  unlock();keys[e.code]=true;if(e.repeat)return;
+ if(state==='online-guest'){AB.run('guestKey',e.code);return}
  if(state==='world'){
   if(e.code==='KeyF'||e.code==='Enter')interact();
   if(e.code==='Escape'){state='menu';resetInput()}
@@ -450,6 +499,7 @@ window.onkeydown=e=>{
  }
  if(state==='menu'&&(e.code==='Space'||e.code==='Enter')){enterWorld();return}
  if(state==='play'&&district==='final'&&(e.code==='KeyF'||e.code==='Enter')&&KAD.claim(admin,p))return;
+ if(e.code==='KeyX'){abUse();return}
  if(e.code==='KeyB')bassShot();
  if(e.code==='KeyE')turbo();if(e.code==='KeyQ')party();
  if(e.code==='Escape'||e.code==='KeyP')pause();
@@ -460,15 +510,15 @@ window.onkeydown=e=>{
  if(state==='choose'&&['1','2','3'].includes(e.key))pick(+e.key-1)
 };
 window.onkeyup=e=>{keys[e.code]=false};
-window.onblur=()=>{resetInput();if(state==='play')pause()};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInput();if(state==='play')pause();if(audio&&!audio.paused)audio.pause()}});
+window.onblur=()=>{resetInput();if(state==='play'&&!(abApi.online&&['coop','bank'].includes(seasonTag)))pause()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInput();if(state==='play'&&!(abApi.online&&['coop','bank'].includes(seasonTag)))pause();if(audio&&!audio.paused)audio.pause()}});
 function position(e){const q=canvas.getBoundingClientRect();return [(e.clientX-q.left)*W/q.width,(e.clientY-q.top)*H/q.height]}
 canvas.onpointerdown=e=>{
  if(state==='service')return;unlock();canvas.focus({preventScroll:true});
  let [x,y]=position(e);if(state==='play'&&district==='final'&&KAD.claim(admin,p,x,y))return;
  let b=buttons.find(b=>Math.abs(x-b.x)<b.w/2+3&&Math.abs(y-b.y)<b.h/2+3);
  if(b)b.fn();
- else if((state==='play'||state==='world')&&!stick){canvas.setPointerCapture(e.pointerId);stick={x,y,dx:0,dy:0,id:e.pointerId}}
+ else if((state==='play'||state==='world'||state==='online-guest')&&!stick){canvas.setPointerCapture(e.pointerId);stick={x,y,dx:0,dy:0,id:e.pointerId}}
 };
 canvas.onpointermove=e=>{
  if(stick?.id===e.pointerId){
@@ -479,17 +529,18 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stick?.id===e.pointerId)stick=null};
 let last=0
 function loop(now){
-let dt=Math.max(0,Math.min(.035,(now-last)/1000));last=now;t+=dt;buttons=[]
+let dt=Math.max(0,Math.min(.035,(now-last)/1000));last=now;t+=dt;buttons=[];abHud=[];if(state==='play')abAction=''
 if(state==='menu')menu();
 else if(state==='world'){stepWorld(dt);drawWorld()}
+else if(state==='online-guest'){AB.run('guestFrame',dt)}
 else if(state!=='service'){
 if(state=='play'){
 if(mode=='synth'&&Math.floor(t*8)!=beat){beat=Math.floor(t*8);if(beat%4==0)tone(145,.18,.12,30,'sine');if(beat%2==0)tone([55,55,82,55,65,55,73,58][beat/2%8],.115,.052,45,'sawtooth');else tone(5300,.03,.012,3200)}
 update(dt)}
 arena();if(state!='play'){buttons=[];overlay()}}
 if(state=='menu'||state=='pause')btn(72,20,122,25,"♫ DANCIN’",music,false,13)
-if(state!=='service'&&state!=='world')btn(W-22,20,29,25,sound?'♫':'×',()=>{sound=!sound;if(audio)audio.muted=!sound;if(sound&&mode==='default')playMain();tone(440)},false,17)
-requestAnimationFrame(loop)}
+if(state!=='service'&&state!=='world'&&state!=='online-guest')btn(W-22,20,29,25,sound?'♫':'×',()=>{sound=!sound;if(audio)audio.muted=!sound;if(sound&&mode==='default')playMain();tone(440)},false,17)
+AB.run("frame",dt);requestAnimationFrame(loop)}
 requestAnimationFrame(loop)
 
 const el=id=>document.getElementById(id),deck=el('dj'),slot=el('player')
