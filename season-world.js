@@ -283,7 +283,7 @@ function foeDraw(a,e){
 }
 function marketStep(a,dt){
  const m=run;
- if((m.cashier-=dt)<=0&&a.foes.length<42){
+ if((m.cashier-=dt)<=0&&a.foes.length<344&&!a.foes.some(f=>f.hp>0&&f.worldRole==='cashier')){
    m.cashier=7.2;
    const f=a.spawn(false);Object.assign(f,{worldRole:'cashier',hp:14,maxHp:14,r:19,cd:1,x:a.p.x>a.X?36:a.W-36,y:a.Y*.77})
  }
@@ -320,7 +320,7 @@ function trainStep(a,dt){
  if(!m.roof&&a.p.dash>0&&Math.abs(a.p.y-a.Y)<65)board(a);
  if(m.roof){
    if(Math.abs(a.p.y-a.Y)>70){m.roof=false;m.roofCd=.65}
-   else if((m.bandit-=dt)<=0&&a.foes.length<42){
+   else if((m.bandit-=dt)<=0&&a.foes.length<344&&a.foes.filter(f=>f.hp>0&&f.worldRole==='bandit').length<8){
      m.bandit=2.6;const f=a.spawn(false);
      Object.assign(f,{worldRole:'bandit',x:a.p.x>a.X?4:a.W-4,y:a.Y,r:14,cd:1.3,hp:5,maxHp:5,speed:98});
    }

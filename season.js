@@ -15,17 +15,18 @@ function show(panel){
 }
 function render(){
  dialog.replaceChildren();
- const head=add(dialog,'header');const brand=add(head,'div');add(brand,'span','КОСТЯК • СЕЗОН 4','ab-eyebrow');
+ const head=add(dialog,'header');const brand=add(head,'div');add(brand,'span','КОСТЯК • СЕЗОН 5','ab-eyebrow');
  add(brand,'h1','Абсолютное безумие');button(head,'✕',()=>dialog.close(),'ab-close').ariaLabel='Закрыть';
  add(dialog,'p','Выбирай разлом. Прогресс и снаряжение сохраняются в этом браузере.','ab-lede');
  const tabs=add(dialog,'nav','','ab-tabs');tabs.setAttribute('aria-label','Категории');
- const cats=[{id:'all',title:'Всё'},...mods.filter(m=>m.entries?.length)];
+ const ordered=[...mods].sort((a,b)=>Number(/^(horde(?:-map)?|mutations)$/.test(b.id))-Number(/^(horde(?:-map)?|mutations)$/.test(a.id)));
+ const cats=[{id:'all',title:'Всё'},...ordered.filter(m=>m.entries?.length)];
  const results=add(dialog,'section','','ab-grid');results.setAttribute('aria-label','Режимы');
  const field=document.createElement('input');field.placeholder='Найти режим или босса';field.type='search';field.value=search;field.setAttribute('aria-label','Поиск режимов');dialog.insertBefore(field,results);
  function fill(){
   for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.cat===selected));
   results.replaceChildren();const term=search.trim().toLocaleLowerCase('ru');
-  for(const m of mods)if(selected==='all'||m.id===selected)for(const e of m.entries||[]){
+  for(const m of ordered)if(selected==='all'||m.id===selected)for(const e of m.entries||[]){
    if(term&&![e.name,e.desc,m.title,e.id].some(x=>String(x||'').toLocaleLowerCase('ru').includes(term)))continue;
    const card=add(results,'article','','ab-card');add(card,'span',m.title,'ab-kicker');add(card,'h2',e.name);add(card,'p',e.desc);
    const launch=button(card,e.button|| (e.tag?'В разлом':'Открыть'),()=>{

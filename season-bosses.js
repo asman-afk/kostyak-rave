@@ -75,7 +75,7 @@ function alarm(s,kind,x,y,lifetime,options){
  s.warn={kind,x,y,left:lifetime,total:lifetime,...options}
 }
 function spawnDraft(a,e,index){
- if(a.foes.length>=30)return;
+ if(a.foes.length>=344||a.foes.filter(f=>f.draft&&f.hp>0).length>=12)return;
  const f=a.spawn(false);
  if(!f)return;
  const dir=aim(e,a.p)+index*1.24;
