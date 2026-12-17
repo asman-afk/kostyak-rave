@@ -293,7 +293,9 @@ foes.push(e);if(big)boss=e
 }
 function hurt(e,d){
 if(runSettled||e.hp<=0)return
-const floor=e===boss&&district==='final'&&!admin.stolen?Math.ceil(e.maxHp*.35):0;
+// Let the three-lap finisher complete its full 95-car entrance.
+ const orbitShield=e===boss&&(car?.target===boss||(sing.fx?.target===boss&&sing.fx.age<1.34));
+ const floor=Math.max(orbitShield?1:0,e===boss&&district==='final'&&!admin.stolen?Math.ceil(e.maxHp*.35):0);
  e.hp=Math.max(floor,e.hp-d);e.flash=.09
 if(e.hp>0)return
 burst(e.x,e.y,e===boss?gold:pink,14);combo=age-lastKill<1.4?Math.min(9,combo+1):1;lastKill=age;score+=10*combo
