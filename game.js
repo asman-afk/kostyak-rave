@@ -10,11 +10,73 @@ b.putImageData(frame,0,0);cut=a
 img.src='hero.webp'
 let W,H,X,Y,t=0,state='menu',best=0,sound=true,ac,beat=0,keys={},stick,buttons=[],p,foes,shots,fx,stars,age,spawn,fire,score,level,shake,boss,next,choices,slow,combo,lastKill
 try{best=+localStorage.kostya||0}catch{}
+const KP=window.KostyakProfile, KW=window.KostyakWorld, KA=window.KostyakArcade;
+const profile=KP.load(), reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stages={
+ classic:{label:'КЛАССИКА',name:'ЗУБ МУДРОСТИ',time:60,hp:145,spawn:1,pattern:0,col:'#281638',floor:'#1b102c'},
+ yard:{label:'ДВОР КОСТЕЙ',name:'КИСЛОМОЛОК',time:34,hp:96,spawn:1,pattern:0,col:'#294248',floor:'#102c38'},
+ metro:{label:'МЁРТВОЕ МЕТРО',name:'СИГНАЛ 404',time:42,hp:136,spawn:.90,pattern:1,col:'#30295b',floor:'#191a38'},
+ desert:{label:'СОЛЯНЫЕ ДЮНЫ',name:'РЖАВЫЙ КОЛЛЕКТОР',time:49,hp:164,spawn:.84,pattern:2,col:'#492c27',floor:'#2c1723'},
+ final:{label:'КЛУБ 206',name:'ДИДЖЕЙ КОСТОЛОМ',time:56,hp:208,spawn:.80,pattern:3,col:'#432056',floor:'#220f30'}
+};
+let district='classic',kills=0,result=null,runSettled=false, world=null, interactable=null;
+function resetInput(){keys={};stick=null}
+function enterWorld(){
+ if(!world){
+   world=KW.create();
+   world.found=Array.isArray(profile.found)?profile.found.slice():[];
+   world.onCollect=id=>{
+     profile.found=world.found.includes(id)?world.found.slice():[...world.found,id];
+     profile.coins+=12;KP.save(profile);tone(740,.18,.045,1350,'triangle')
+   };
+   world.drawHero=(ctx,x,y)=>hero(x,y+6,.13);
+ }
+ state='world';interactable=KW.nearest(world);resetInput();
+ if(sound&&(mode==='default'||mode==='main'))playMain()
+}
+function stepWorld(dt){
+ let dx=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft));
+ let dy=Number(!!(keys.KeyS||keys.ArrowDown))-Number(!!(keys.KeyW||keys.ArrowUp));
+ if(stick){dx=stick.dx;dy=stick.dy}
+ const m=Math.hypot(dx,dy);
+ KW.update(world,dt,m>0?dx/m:0,m>0?dy/m:0,W,H);
+ interactable=KW.nearest(world)
+}
+function showService(kind){
+ const previous=state;state='service';resetInput();
+ const close=()=>{state=previous;resetInput();canvas.focus({preventScroll:true})};
+ try{
+  if(kind==='wardrobe')KP.openWardrobe(profile,()=>KP.save(profile),close)
+  else KA.open(kind,profile,()=>KP.save(profile),close)
+ }catch(e){close();console.error(e)}
+}
+function interact(){
+ if(state!=='world')return;
+ const o=KW.nearest(world);if(!o)return;
+ if(o.id==='final'&&!['yard','metro','desert'].every(id=>profile.cleared.includes(id)))return;
+ if(o.kind==='stage')start(o.id);
+ else if(['wardrobe','casino','rhythm'].includes(o.id))showService(o.id);
+}
+function drawWorld(){
+ KW.draw(world,c,W,H,profile);
+ btn(34,74,53,47,'↩',()=>{state='menu';resetInput()},false,18);
+ btn(W-27,76,42,44,sound?'♫':'×',()=>{
+    sound=!sound;if(audio)audio.muted=!sound;
+    if(sound&&(mode==='default'||mode==='main'))playMain()
+ },false,16);
+ const o=interactable;
+ if(o){
+  const locked=o.id==='final'&&!['yard','metro','desert'].every(id=>profile.cleared.includes(id));
+  btn(X,H-43,Math.min(W-22,250),56,locked?'КЛУБ: НУЖНЫ 3 ПОБЕДЫ':'F • '+o.label,interact,!locked,Math.max(9,W<340?10:12));
+ }else label('ИЩИ НЕОНОВЫЕ ВЫВЕСКИ',X,H-25,11,white);
+ if(stick){ring(stick.x,stick.y,32,white);dot(stick.x+stick.dx,stick.y+stick.dy,10,purple)}
+}
+
 function resize(){
 let a=canvas.clientWidth/canvas.clientHeight
 H=Math.max(500,Math.round(325/a));W=Math.round(H*a);X=W/2;Y=H/2
 canvas.width=W*2;canvas.height=H*2;c.scale(2,2);c.imageSmoothingEnabled=false
-if(p){p.x=X;p.y=Y}
+if(p){p.x=Math.max(17,Math.min(W-17,p.x));p.y=Math.max(56,Math.min(H-22,p.y))}
 }
 onresize=resize;resize()
 function box(x,y,w,h,col){c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
@@ -76,7 +138,8 @@ if(n=='1'){c.fillStyle=col||['#fffbd0','#fff8af','#ffe780','#ffce49','#ffa72e','
 c.restore()
 }
 function hero(x,y,k){
-if(!cut)return
+if(!cut){sprite('skull',x,y,Math.max(2,k*15),['',ink,KP.color(profile),pink,gold]);return}
+ if(KP.draw)return KP.draw(c,cut,x,y,k,profile);
 c.save();c.translate(x,y);c.scale(k,k);c.imageSmoothingEnabled=true;c.shadowColor=ink;c.shadowBlur=k*13;c.shadowOffsetY=k*6;c.drawImage(cut,-210,-205);c.drawImage(cut,-210,-205);c.restore()
 }
 const racer=new Image()
@@ -190,38 +253,55 @@ let mobile=W<490
 vinyl(X-(mobile?112:176),H*.63, (mobile?32:48)+sin(t*5)*3)
 label('Q • РЕЙВ',X-(mobile?112:176),H*.63+(mobile?42:60),12,'cyan')
 draw95(X+(mobile?110:174),H*.655+sin(t*8)*1.5,pi*.66,mobile?.103:.16)
-btn(X,H*.81,210,43,'▶  В БОЙ',start,true,22)
-label('РЕКОРД  '+String(best).padStart(6,'0'),X,H*.81+45,12,gold)
+btn(X,H*.74,Math.min(W-24,258),57,'▶  ГОРОД МЁРТВЫХ',enterWorld,true,18)
+btn(X-Math.min(70,W*.24),H*.87,Math.min(128,W*.44),47,'КЛАССИКА',()=>start('classic'),false,12)
+btn(X+Math.min(70,W*.24),H*.87,Math.min(128,W*.44),47,'СКИНЫ',()=>showService('wardrobe'),false,12)
+label('УР. '+KP.xpLevel(profile)+'  •  РЕКОРД '+best,X,H*.81,11,gold)
 label('ontouchstart' in window?'Веди пальцем • №95 — таран':W<480?'WASD • ПРОБЕЛ • E — ТАРАН':'WASD / СТРЕЛКИ   •   ПРОБЕЛ — РЫВОК   •   E — ТАРАН №95   •   Q — РЕЙВ',X,H-18,12,'#c7acdf')
 }
-function start(){
+function start(id='classic'){
+ if(!stages[id])id='classic';district=id;kills=0;runSettled=false;result=null;resetInput();
  if(mode==='default'||mode==='main'){if(deck.hidden===false)showDeck(false);playMain()}
 dance=recharge=drop=0;car=null;cool=0
 p={x:X,y:Y,hp:5,inv:0,dash:0,cd:0,dx:1,dy:0,n:1,rate:.22,power:1,orbit:0}
-foes=[];shots=[];fx=[];stars=[];age=spawn=fire=score=shake=slow=combo=0;lastKill=-5;level=1;next=15;boss=null;state='play';stick=null;tone(80,.35,.12,600)
+foes=[];shots=[];fx=[];stars=[];age=spawn=fire=score=shake=slow=combo=0;lastKill=-5;level=1;next=Math.floor(stages[district].time/4);boss=null;state='play';stick=null;tone(80,.35,.12,600)
 }
-function end(win){state=win?'won':'dead';best=Math.max(score,best);try{localStorage.kostya=best}catch{}tone(win?220:240,.8,.1,win?1760:32,'sawtooth')}
+function end(win){
+ if(runSettled)return;runSettled=true;state=win?'won':'dead';resetInput();
+ best=Math.max(score,best);profile.best=best;try{localStorage.kostya=best}catch{}
+ result=KP.settle(profile,district,{won:win,kills});
+ tone(win?220:240,.8,.1,win?1760:32,'sawtooth')
+}
 function burst(x,y,col,n=10){for(let i=0;i<n;i++){let a=rand(6.28),v=rand(130);fx.push({x,y,vx:v*cos(a),vy:v*sin(a),col,life:rand(.35)+.12})}}
-function dash(){if(state!='play'||p.cd>0)return;p.dash=.17;p.inv=.36;p.cd=1.55;shake=4;tone(580,.2,.06,55,'sawtooth')}
+function dash(){if(state!='play'||p.cd>0)return;p.dash=.17;p.inv=Math.max(p.inv,.36);p.cd=1.55;shake=4;let reflected=0;
+ for(const s of shots)if(s.bad&&reflected<3&&Math.hypot(s.x-p.x,s.y-p.y)<54){
+   s.bad=false;s.note=true;s.vx*=-2.5;s.vy*=-2.5;s.life=1.4;reflected++;
+ }
+ if(reflected){score+=30*reflected;burst(p.x,p.y,'cyan',12);tone(380,.18,.06,850,'triangle')}
+ else tone(580,.2,.06,55,'sawtooth')}
 function enemy(big=false){
 let a=rand(6.28),d=Math.min((X+20)/Math.abs(cos(a)),(Y+20)/Math.abs(sin(a))),id=big?'tooth':age>8&&R()<.32?'eye':'skull'
-let e={id,x:big?X:X+d*cos(a),y:big?-32:Y+d*sin(a),r:big?34:11,hp:big?145:id=='eye'?3:1+Math.floor(age/25),speed:big?42:id=='eye'?40:48+age*.85+rand(22),cd:big?2:2+rand(2),a}
+const st=stages[district];const hp=big?st.hp:id==='eye'?3:1+Math.floor(Math.min(age,60)/25);
+ let e={id,x:big?X:X+d*cos(a),y:big?-32:Y+d*sin(a),r:big?34:11,hp,maxHp:hp,flash:0,speed:big?42+st.pattern*5:id==='eye'?40:48+Math.min(age,65)*.85+rand(22),cd:big?1.5:2+rand(2),a}
 foes.push(e);if(big)boss=e
 }
 function hurt(e,d){
-if(e.hp<=0)return
+if(runSettled||e.hp<=0)return
 e.hp-=d;e.flash=.09
 if(e.hp>0)return
 burst(e.x,e.y,e===boss?gold:pink,14);combo=age-lastKill<1.4?Math.min(9,combo+1):1;lastKill=age;score+=10*combo
 tone(135+combo*25,.07,.025,68)
 if(e===boss){score+=5000;end(true)}
-else if(R()<.065)stars.push({x:e.x,y:e.y,life:9})
+ else {kills++;if(R()<.075)stars.push({x:e.x,y:e.y,life:9})}
 }
 function update(dt){
 age+=dt;shake=Math.max(0,shake-dt*21);p.inv-=dt;p.cd-=dt;p.dash-=dt;slow-=dt
-if(age>=next&&next<=45){next+=15;choices=[0,1,2,3,4,5].sort(()=>R()-.5).slice(0,3);state='choose';tone(400,.4,.08,1200);return}
-if(age>=60&&!boss){enemy(true);tone(120,.8,.12,32)}
-spawn-=dt;if(spawn<0){spawn=boss?.8:Math.max(.2,.62-age*.008);enemy();if(age>32&&!boss)enemy()}
+const st=stages[district], span=Math.floor(st.time/4);
+ if(age>=next&&level<4){next+=span;const pool=[0,1,2,3,4,5];choices=[];while(choices.length<3)choices.push(pool.splice(Math.floor(R()*pool.length),1)[0]);state='choose';resetInput();tone(400,.4,.08,1200);return}
+ if(age>=st.time&&!boss){enemy(true);tone(120,.8,.12,32)}
+ spawn-=dt;
+ if(spawn<0&&foes.length<56){spawn=(boss?.85:Math.max(.26,.62-age*.007))*st.spawn;enemy();if(age>32&&!boss&&foes.length<56)enemy()}
+
 let dx=(+!!keys.KeyD||+!!keys.ArrowRight)-(+!!keys.KeyA||+!!keys.ArrowLeft),dy=(+!!keys.KeyS||+!!keys.ArrowDown)-(+!!keys.KeyW||+!!keys.ArrowUp)
 if(stick){dx=stick.dx;dy=stick.dy}
 let mag=Math.hypot(dx,dy)
@@ -242,8 +322,13 @@ if(dance>0){
 if(e.id=='eye'&&d<150)a+=1.55
 e.x+=cos(a)*e.speed*step;e.y+=sin(a)*e.speed*step
 if(e.id!='skull'&&(e.cd-=step)<0){
-let n=e===boss?13:1;e.cd=n>1?1.45:3.6
-for(let j=0;j<n;j++){let angle=Math.atan2(p.y-e.y,p.x-e.x)+j*2*pi/n;shots.push({x:e.x,y:e.y,vx:cos(angle)*98,vy:sin(angle)*98,bad:true,life:8})}}
+const k=e===boss?st.pattern:0, enraged=k===3&&e.hp<=e.maxHp/2, aim=Math.atan2(p.y-e.y,p.x-e.x);
+ let n=e!==boss?1:k===1?5:k===2?10:k===3?(enraged?18:12):13;e.cd=e!==boss?3.6:k===1?.92:k===3?(enraged?.95:1.45):1.5;
+ const speed=k===1?145:k===2?112:k===3?120:98;
+ for(let j=0;j<n;j++){
+ const angle=k===1?aim+(j-2)*.18:k===2?age*.84+j*2*pi/n:aim+j*2*pi/n+(k===3?age*.42:0);
+ shots.push({x:e.x,y:e.y,vx:cos(angle)*speed,vy:sin(angle)*speed,bad:true,life:7})
+ }}
 if(d<e.r+10){
 if(p.dash>0&&!e.ram){hurt(e,10);e.ram=true}
 else if(p.inv<=0){damage();if(e!==boss)hurt(e,99)}
@@ -259,7 +344,7 @@ tone(160,.056,.04,36,'sawtooth')
 for(let s of shots){
 let step=dt*(s.bad&&slow>0?.42:1);s.x+=step*s.vx;s.y+=step*s.vy;s.life-=step
 if(s.bad){if(Math.hypot(s.x-p.x,s.y-p.y)<14){damage();s.life=0}}
-else for(let e of foes)if(e.hp>0&&Math.hypot(s.x-e.x,s.y-e.y)<e.r+5){hurt(e,p.power);s.life=0;break}
+else for(let e of foes)if(e.hp>0&&Math.hypot(s.x-e.x,s.y-e.y)<e.r+5){hurt(e,s.note&&e===boss?1:p.power);s.life=0;break}
 }
 for(let i=0;i<p.orbit;i++){let a=t*4+i*2*pi/p.orbit;for(let e of foes)if(e.flash<=0&&Math.hypot(p.x+cos(a)*53-e.x,p.y+sin(a)*53-e.y)<e.r+9)hurt(e,2)}
 for(let s of stars){s.life-=dt;if(Math.hypot(s.x-p.x,s.y-p.y)<25){p.hp=Math.min(5,p.hp+1);slow=3;s.life=0;burst(p.x,p.y,'cyan');tone(450,.2,.05,900)}}
@@ -267,14 +352,14 @@ for(let f of fx){f.x+=dt*f.vx;f.y+=dt*f.vy;f.life-=dt}
 foes=foes.filter(e=>e.hp>0);shots=shots.filter(s=>s.life>0&&s.x>-60&&s.y>-60&&s.x<W+60&&s.y<H+60);stars=stars.filter(s=>s.life>0);fx=fx.filter(f=>f.life>0)
 if(p.hp<=0&&state=='play')end(false)
 }
-function damage(){if(p.inv>0)return;p.inv=1.3;p.hp--;shake=8;burst(p.x,p.y,pink,18);tone(180,.28,.1,32)}
+function damage(){if(runSettled||p.inv>0)return;p.inv=1.3;p.hp--;shake=8;burst(p.x,p.y,pink,18);tone(180,.28,.1,32)}
 function arena(){
-c.save();c.translate(rand(shake)-shake/2,rand(shake)-shake/2)
-box(-10,-10,W+20,H+20,slow>0?'#0c2744':'#1b102c')
-for(let i=0;i<W;i+=42)for(let j=0;j<H;j+=42){box(i,j,40,40,(i+j)%84?'#281638':'#261435');box(i+5,j+hash(i+j)*35,10,2,'#341a45')}
+const st=stages[district];c.save();if(!reduceMotion)c.translate(rand(shake)-shake/2,rand(shake)-shake/2)
+box(-10,-10,W+20,H+20,slow>0?'#0c2744':st.floor)
+for(let i=0;i<W;i+=42)for(let j=0;j<H;j+=42){box(i,j,40,40,(i+j)%84?st.col:st.floor);box(i+5,j+hash(i+j)*35,10,2,'#341a45')}
 for(let r of [106,111,154])ring(X,Y,r,'#502049')
 for(let i=0;i<5;i++){let a=i*2*pi/5+t*.13;c.save();c.translate(X,Y);c.rotate(a);box(-146,-48,293,3,'#502049');c.restore()}
-if(dance>0)dancefloor();for(let s of stars)sprite('milk',s.x,s.y+sin(t*6)*3,3,['',ink,white,'#3defff','#3776cc'])
+if(dance>0&&!reduceMotion)dancefloor();for(let s of stars)sprite('milk',s.x,s.y+sin(t*6)*3,3,['',ink,white,'#3defff','#3776cc'])
 for(let e of foes){let big=e===boss;sprite(e.id,e.x,e.y+sin(t*5+e.a)*2,big?7:2,['',ink,e.flash>0?'#fff':big?white:e.id=='eye'?purple:'#ff705c',pink,gold])}
 for(let s of shots){if(s.note){label("♪",s.x,s.y,16,"cyan");continue}dot(s.x,s.y,s.bad?6:4,s.bad?pink:'#fa7922');dot(s.x,s.y,2,white)}
 for(let f of fx)box(f.x,f.y,3,3,f.col)
@@ -285,9 +370,9 @@ box(0,0,W,39,ink)
 for(let i=0;i<5;i++)sprite('heart',17+i*18,20,2,['','#5b244a',i<p.hp?pink:'#301333'])
 label(Math.floor(age/60)+':'+String(Math.floor(age%60)).padStart(2,0),X-12,20,13)
 label(String(score).padStart(6,'0'),W-84,20,11,gold,'right')
-box(0,38,W*Math.min(age/60,1),3,purple)
-if(boss){box(X-114,48,228,18,ink);box(X-112,50,224*Math.max(0,boss.hp)/145,14,'#b12551');label('ЗУБ МУДРОСТИ',X,58,11)}
-else if(age%15<2.6)label(['ВОЛНА 1  /  ПОМЕРЛИ И ХВАТИТ','ВОЛНА 2  /  НА ТЕБЯ СМОТРЯТ','ВОЛНА 3  /  КАЛЬЦИЕВЫЙ БУНТ','ВОЛНА 4  /  СКОРЫЙ ПРИЁМ'][level-1],X,80,14,gold)
+box(0,38,W*Math.min(age/st.time,1),3,purple)
+if(boss){box(X-114,48,228,18,ink);box(X-112,50,224*Math.max(0,boss.hp)/boss.maxHp,14,'#b12551');label(st.name+(district==='final'&&boss.hp<=boss.maxHp/2?' • ФАЗА 2':''),X,58,11)}
+else if(age%Math.floor(st.time/4)<2.6)label(st.label+'  •  ВОЛНА '+level,X,80,12,gold)
 if(combo>1&&age-lastKill<1.4)label('×'+combo,33,64,22,gold)
 if(dance>0)label('ДИСКОТЕКА • '+dance.toFixed(1),X,101,16,'cyan')
 btn(X,H-35,96,39,recharge>0?'Q • '+recharge.toFixed(1):'Q • РЕЙВ',party,recharge<=0,13)
@@ -299,7 +384,10 @@ if(state=='play')btn(W-60,20,28,25,'Ⅱ',pause)
 }
 const ups=[['ДРОБОВИК','Ещё две пули за выстрел'],['КОСТНЫЙ ТЕХНО','Скорострельность +60%'],['МЛЕЧНЫЙ ПУТЬ','Два пакета молока на орбите'],['КРЕПКИЕ КОСТИ','Все сердца + усиление пуль'],['БОЛЬШОЙ ХРУСТ','Урон каждой пули +2'],['ШВЕДСКИЙ СТОЛ','Урон +1 и пакет на орбите']]
 function pick(i){if(state!='choose')return;[()=>p.n+=2,()=>p.rate/=1.6,()=>p.orbit+=2,()=>{p.hp=5;p.power++},()=>p.power+=2,()=>{p.power++;p.orbit++}][choices[i]]();level++;state='play';tone(330,.18,.07,880)}
-function pause(){if(state=='play'){state='pause';stick=null}else if(state=='pause')state='play'}
+function pause(){
+ if(state==='play'){state='pause';resetInput()}
+ else if(state==='pause'){state='play';if(sound&&mode==='main')playMain();else if(sound&&mode==='file'&&audio)audio.play().catch(()=>{})}
+}
 function overlay(){
 box(0,0,W,H,'#0d061bea')
 if(state=='choose'){
@@ -307,33 +395,64 @@ label('ВЫБЕРИ МУТАЦИЮ',X,Y-138,25,gold)
 choices.forEach((k,i)=>{let y=Y-64+i*76;btn(X,y,290,63,'',()=>pick(i));label((i+1)+'  '+ups[k][0],X,y-10,16,gold);label(ups[k][1],X,y+12,12)})
 }else{
 let paused=state=='pause'
-label(paused?'ПАУЗА':state=='won'?'ЗУБ ВЫБИТ!':'РАССЫПАЛСЯ',X,Y-85,33,gold)
+label(paused?'ПАУЗА':state=='won'?'РАЙОН ЗАЧИЩЕН!':'РАССЫПАЛСЯ',X,Y-90,Math.min(28,W/11),gold);
+ if(!paused&&result)label('+'+(result.xp||0)+' XP  •  +'+(result.coins||0)+' КОСТЕЙ  •  +'+(result.tickets||0)+' БИЛ.',X,Y-15,11,pink)
 label('ОЧКИ '+score+'  •  '+Math.floor(age)+' СЕК',X,Y-41,15)
-btn(X,Y+22,212,44,paused?'ПРОДОЛЖИТЬ':'ЕЩЁ РАЗ',paused?pause:start,true,19)
-btn(X,Y+85,154,34,'В МЕНЮ',()=>state='menu')
+btn(X,Y+27,212,53,paused?'ПРОДОЛЖИТЬ':district==='classic'?'ЕЩЁ РАЗ':'В ГОРОД',paused?pause:district==='classic'?()=>start('classic'):enterWorld,true,18)
+btn(X,Y+92,167,44,paused&&district!=='classic'?'В ГОРОД':'В МЕНЮ',()=>{
+ if(paused&&district!=='classic')enterWorld();
+ else{state='menu';resetInput()}
+})
 }}
 function unlock(){try{ac??=new AudioContext();if(ac.state=='suspended')ac.resume()}catch{}}
-onkeydown=e=>{unlock();keys[e.code]=true;if(e.repeat)return; if(e.code=='KeyE')turbo();if(e.code=='KeyQ')party()
-if(e.code=='Escape'||e.code=='KeyP')pause()
-if(e.code=='Space'||e.code=='Enter'){if(state=='play')dash();else if(state=='pause')pause();else if(state!='choose')start()}
-if(state=='choose'&&['1','2','3'].includes(e.key))pick(+e.key-1)}
-onkeyup=e=>keys[e.code]=false
-onblur=()=>{keys={};if(state=='play')pause()}
-canvas.onpointerdown=e=>{unlock();let x=e.clientX*W/canvas.clientWidth,y=e.clientY*H/canvas.clientHeight,b=buttons.find(b=>Math.abs(x-b.x)<b.w/2+3&&Math.abs(y-b.y)<b.h/2+3)
-if(b)b.fn();else if(state=='play'){canvas.setPointerCapture(e.pointerId);stick={x,y,dx:0,dy:0,id:e.pointerId}}}
-canvas.onpointermove=e=>{if(stick?.id==e.pointerId){let x=e.clientX*W/canvas.clientWidth-stick.x,y=e.clientY*H/canvas.clientHeight-stick.y,d=Math.max(1,Math.hypot(x,y)/30);stick.dx=x/d;stick.dy=y/d}}
-canvas.onpointerup=canvas.onpointercancel=e=>{if(stick?.id==e.pointerId)stick=null}
+const nav=new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','KeyF','KeyQ','KeyE','Escape','KeyP']);
+window.onkeydown=e=>{
+ if(state==='service'||e.target.closest?.('button,input,a,textarea,select'))return;
+ if(nav.has(e.code))e.preventDefault();
+ unlock();keys[e.code]=true;if(e.repeat)return;
+ if(state==='world'){
+  if(e.code==='KeyF'||e.code==='Enter')interact();
+  if(e.code==='Escape'){state='menu';resetInput()}
+  return
+ }
+ if(state==='menu'&&(e.code==='Space'||e.code==='Enter')){enterWorld();return}
+ if(e.code==='KeyE')turbo();if(e.code==='KeyQ')party();
+ if(e.code==='Escape'||e.code==='KeyP')pause();
+ if(e.code==='Space'||e.code==='Enter'){
+  if(state==='play')dash();else if(state==='pause')pause();
+  else if(state==='won'||state==='dead'){if(district==='classic')start('classic');else enterWorld()}
+ }
+ if(state==='choose'&&['1','2','3'].includes(e.key))pick(+e.key-1)
+};
+window.onkeyup=e=>{keys[e.code]=false};
+window.onblur=()=>{resetInput();if(state==='play')pause()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){resetInput();if(state==='play')pause();if(audio&&!audio.paused)audio.pause()}});
+function position(e){const q=canvas.getBoundingClientRect();return [(e.clientX-q.left)*W/q.width,(e.clientY-q.top)*H/q.height]}
+canvas.onpointerdown=e=>{
+ if(state==='service')return;unlock();canvas.focus({preventScroll:true});
+ let [x,y]=position(e),b=buttons.find(b=>Math.abs(x-b.x)<b.w/2+3&&Math.abs(y-b.y)<b.h/2+3);
+ if(b)b.fn();
+ else if((state==='play'||state==='world')&&!stick){canvas.setPointerCapture(e.pointerId);stick={x,y,dx:0,dy:0,id:e.pointerId}}
+};
+canvas.onpointermove=e=>{
+ if(stick?.id===e.pointerId){
+  const [x,y]=position(e),dx=x-stick.x,dy=y-stick.y,n=Math.hypot(dx,dy), d=Math.max(1,n/30);
+  stick.dx=n>6?dx/d:0;stick.dy=n>6?dy/d:0
+ }
+};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(stick?.id===e.pointerId)stick=null};
 let last=0
 function loop(now){
-let dt=Math.min(.035,(now-last)/1000);last=now;t+=dt;buttons=[]
-if(state=='menu')menu()
-else{
+let dt=Math.max(0,Math.min(.035,(now-last)/1000));last=now;t+=dt;buttons=[]
+if(state==='menu')menu();
+else if(state==='world'){stepWorld(dt);drawWorld()}
+else if(state!=='service'){
 if(state=='play'){
 if(mode=='synth'&&Math.floor(t*8)!=beat){beat=Math.floor(t*8);if(beat%4==0)tone(145,.18,.12,30,'sine');if(beat%2==0)tone([55,55,82,55,65,55,73,58][beat/2%8],.115,.052,45,'sawtooth');else tone(5300,.03,.012,3200)}
 update(dt)}
 arena();if(state!='play'){buttons=[];overlay()}}
 if(state=='menu'||state=='pause')btn(72,20,122,25,"♫ DANCIN’",music,false,13)
-btn(W-22,20,29,25,sound?'♫':'×',()=>{sound=!sound;if(audio)audio.muted=!sound;if(sound&&mode==='default')playMain();tone(440)},false,17)
+if(state!=='service'&&state!=='world')btn(W-22,20,29,25,sound?'♫':'×',()=>{sound=!sound;if(audio)audio.muted=!sound;if(sound&&mode==='default')playMain();tone(440)},false,17)
 requestAnimationFrame(loop)}
 requestAnimationFrame(loop)
 
